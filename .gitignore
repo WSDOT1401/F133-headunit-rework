@@ -1,0 +1,24 @@
+# Firmware and anything built from it stays out of the repository
+*.bin
+unpacked/
+build/
+out*/
+redesign_v*/
+*_preview/
+_preview/
+
+# Emulator build products and run output
+emulator/rvemu
+emulator/*.bmp
+emulator/*.log
+emulator/mmio.txt
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Working files moved in from the original work folder
+emulator/_to_delete/
+emulator/*.png
+emulator/README.txt
