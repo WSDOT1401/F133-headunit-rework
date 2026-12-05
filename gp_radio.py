@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """gp_radio.py - 'Grand Prix' style layout for the radio tuning screen + top bar reduced to a pull-down notch.
-   python3 gp_radio.py <unpacked folder> <output folder that already holds the redesign_v1 output>"""
+   python3 gp_radio.py <unpacked folder> <output folder that already holds the reskin.py output>"""
 import sys, os, struct, zlib, importlib.util, glob
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -11,7 +11,7 @@ def _find(name):
         if os.path.exists(os.path.join(d, name)): return os.path.join(d, name)
     raise SystemExit(name + ' not found')
 spec = importlib.util.spec_from_file_location('hu', _find('hu_tool.py')); hu = importlib.util.module_from_spec(spec); spec.loader.exec_module(hu)
-v1 = open(_find('redesign_v1.py')).read()
+v1 = open(_find('reskin.py')).read()
 exec(v1[v1.index('AMBER   ='):v1.index('done = set()')])          # palette + keycap / seg_char / tint / glyph_mask
 AMBER_BGR = 0x1C94FF                                               # text colours are stored as 0x00BBGGRR
 

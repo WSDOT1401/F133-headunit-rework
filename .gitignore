@@ -22,3 +22,8 @@ __pycache__/
 emulator/_to_delete/
 emulator/*.png
 emulator/README.txt
+
+# Bahnschrift (DIN 1451) is a Windows system font: copy it from C:\\Windows\\Fonts yourself, it is not redistributed here
+fonts/bahnschrift.ttf
+
+preview/

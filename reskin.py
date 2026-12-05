@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""redesign_v1.py - first-pass retro reskin: matte black fascia, amber LCD digits, hard keys.
-   python3 redesign_v1.py <unpacked folder> <output folder>
+"""reskin.py - base reskin for every screen: recoloured accents, segment digits, dark keys.
+   python3 reskin.py <unpacked folder> <output folder>
    Writes only the files it changes; pack with:  hu_tool.py pack dump1.bin <output folder> out.bin"""
 import sys, os, glob, colorsys
 from PIL import Image, ImageDraw, ImageFilter, ImageChops

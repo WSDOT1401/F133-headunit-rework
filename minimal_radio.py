@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """minimal_radio.py (derived from gp_radio.py) - 'Grand Prix' style layout for the radio tuning screen + top bar reduced to a pull-down notch.
-   python3 gp_radio.py <unpacked folder> <output folder that already holds the redesign_v1 output>"""
+   python3 gp_radio.py <unpacked folder> <output folder that already holds the reskin.py output>"""
 import sys, os, struct, zlib, importlib.util, glob
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -11,16 +11,21 @@ def _find(name):
         if os.path.exists(os.path.join(d, name)): return os.path.join(d, name)
     raise SystemExit(name + ' not found')
 spec = importlib.util.spec_from_file_location('hu', _find('hu_tool.py')); hu = importlib.util.module_from_spec(spec); spec.loader.exec_module(hu)
-v1 = open(_find('redesign_v1.py')).read()
+v1 = open(_find('reskin.py')).read()
 exec(v1[v1.index('AMBER   ='):v1.index('done = set()')])          # palette + keycap / seg_char / tint / glyph_mask
 AMBER_BGR = 0x1C94FF                                               # text colours are stored as 0x00BBGGRR
 
 def font(size, weight='SemiBold'):
-    for d in (HERE, os.path.dirname(HERE)):                         # Inter, from the fonts folder next to the script
+    """Key legends: DIN 1451 (Bahnschrift, the copy that ships with Windows) if fonts/bahnschrift.ttf is present, otherwise Inter."""
+    for d in (HERE, os.path.dirname(HERE)):
+        p = os.path.join(d, 'fonts', 'bahnschrift.ttf')
+        if os.path.exists(p):
+            f = ImageFont.truetype(p, int(size*1.08)); f.set_variation_by_axes([{'Medium': 400, 'SemiBold': 500, 'Bold': 700}.get(weight, 500), 100]); return f
+    for d in (HERE, os.path.dirname(HERE)):
         p = os.path.join(d, 'fonts', f'Inter-{weight}.otf')
         if os.path.exists(p): return ImageFont.truetype(p, size)
-    raise SystemExit('fonts/Inter-%s.otf not found' % weight)
-def spaced(d, xy, text, f, fill, track=0.06):
+    raise SystemExit('no font found in the fonts folder')
+def spaced(d, xy, text, f, fill, track=0.04):
     """centred text with a little letter-spacing"""
     ws = [d.textlength(c, font=f) for c in text]; gap = f.size*track; x = xy[0] - (sum(ws) + gap*(len(text)-1))/2
     for c, w in zip(text, ws): d.text((x, xy[1]), c, font=f, fill=fill, anchor='lm'); x += w + gap
@@ -50,9 +55,9 @@ def text_key(w, h, label, size, pressed=False):
     k = flat_key(w, h, lit=pressed, pressed=pressed); d = ImageDraw.Draw(k)
     spaced(d, (w/2, h/2), label, font(size), (LIT if pressed else INK)+(255,)); return k
 def chevron_key(w, h, up, pressed=False):
-    k = flat_key(w, h, lit=pressed, pressed=pressed); d = ImageDraw.Draw(k); cx, cy, a = w/2, h/2, 20
+    k = flat_key(w, h, lit=pressed, pressed=pressed); d = ImageDraw.Draw(k); cx, cy, a = w/2, h/2, 30
     pts = [(cx-a, cy+a/2), (cx, cy-a/2), (cx+a, cy+a/2)] if up else [(cx-a, cy-a/2), (cx, cy+a/2), (cx+a, cy-a/2)]
-    d.line(pts, fill=(LIT if pressed else INK)+(255,), width=4, joint='curve'); return k
+    d.line(pts, fill=(LIT if pressed else INK)+(255,), width=6, joint='curve'); return k
 
 # ---- positive LCD: dark segments over an orange backlight, faint unlit segments, soft shadow
 LCD_HI, LCD_LO = (255, 160, 46), (226, 112, 16)
@@ -62,9 +67,9 @@ def _lcd_compose(lit_mask, ghost_mask):
     g = Image.new('RGBA', (w, h), (0, 0, 0, 0)); g.putalpha(ghost_mask.point(lambda v: v*SEG_GHOST_A//255)); im.alpha_composite(g)
     sh = Image.new('RGBA', (w, h), (0, 0, 0, 0)); sh.putalpha(ImageChops.offset(lit_mask, 2, 2).filter(ImageFilter.GaussianBlur(1.2)).point(lambda v: v*SEG_SHADOW_A//255)); im.alpha_composite(sh)
     f = Image.new('RGBA', (w, h), SEG_FG+(0,)); f.putalpha(lit_mask.point(lambda v: v*240//255)); im.alpha_composite(f); return im
-def lcd7(ch, w, h):
+def lcd7(ch, w, h, ghost=False):
     m = seg_char(ch, w, h, lit=(255, 0, 0), ghost=(0, 255, 0)); r, g, b, a = m.split()
-    return _lcd_compose(ImageChops.multiply(r, a), ImageChops.multiply(g, a))
+    return _lcd_compose(ImageChops.multiply(r, a), ImageChops.multiply(g, a) if ghost else Image.new('L', (w, h), 0))
 S14 = {'F': 'a f e g1 g2', 'M': 'f e b c h j', 'A': 'a b c e f g1 g2', 'H': 'b c e f g1 g2', 'Z': 'a d j k', 'K': 'f e g1 j m', 'S': 'a f g1 g2 c d', 'T': 'a i l',
        '-': 'g1 g2', '1': 'b c', '2': 'a b g1 g2 e d', '3': 'a b c d g2', ' ': ''}
 def lcd14(text, cw, ch, lit=True, gap=4):
@@ -89,6 +94,8 @@ def lcd14(text, cw, ch, lit=True, gap=4):
     size = (cw*n + gap*(n-1), ch)
     return _lcd_compose(lm.resize(size, Image.LANCZOS), gm.resize(size, Image.LANCZOS))
 
+DIG_W, DOT_W, DIG_H = 61, 24, 78
+FREQ_RIGHT, FREQ_Y = 805, 177       # screen position of the right edge / top of the frequency digits
 DOOR_TEXT = ''                 # lettering for the plate on the cassette door
 def backdrop(GX=266, GY=160, GW=748, GH=112):
     S = 2; im = Image.new('RGB', (1280*S, 480*S), BLACK); d = ImageDraw.Draw(im)
@@ -117,7 +124,13 @@ def backdrop(GX=266, GY=160, GW=748, GH=112):
     nz = ImageChops.add(im, Image.merge('RGB', (n,)*3), scale=1, offset=-128)
     gm = Image.new('L', (1280, 480), 0); ImageDraw.Draw(gm).rounded_rectangle([GX, GY, GX+GW, GY+GH], 6, fill=255)
     im.paste(nz, (0, 0), gm)
-    return im.convert('RGBA')
+    im = im.convert('RGBA')
+    x = FREQ_RIGHT                                                    # unlit segments of every digit cell, where the digits will sit
+    for cell in ('8', '8', '.', '8', '8', '8'):
+        w = DOT_W if cell == '.' else DIG_W; x -= w
+        m = seg_char(cell, w, DIG_H, lit=(255, 0, 0), ghost=(255, 0, 0)); r, g, b, a = m.split()
+        gl = Image.new('RGBA', (w, DIG_H), (0, 0, 0, 0)); gl.putalpha(ImageChops.multiply(r, a).point(lambda v: v*SEG_GHOST_A//255)); im.alpha_composite(gl, (x, FREQ_Y))
+    return im
 
 def build_radio(fn, small0, big0):
     global SCR; SCR = fn[:-5]
@@ -135,11 +148,15 @@ def build_radio(fn, small0, big0):
         struct.pack_into('<3I', b, n['off']+0xE4, PKEY+k, PKEY+6+k, PKEY+6+k)
         t, co = struct.unpack_from('<II', b, n['off']+0x108)
         if n['off'] < co < n['off']+n['size'] and t == 0: struct.pack_into('<4i', b, co+0x19c, 0, 900, 1, 1)     # frequency text on the key: not shown
-    rect(b, w_dial, 0, 474, 4, 4)
-    for n in kids(w_dial): hide(n)
+    rect(b, w_dial, 56, 310, 1168, 46)                                   # band slider, in the slot on the cassette door
+    for n in kids(w_dial):
+        if n['type'] == 'image':    rect(b, n, 10, 12, 1148, 28)
+        elif n['type'] == 'slider': rect(b, n, 10, 3, 1148, 40)
+        else: hide(n)
     rect(b, w_freq, 40, 160, 1050, 112)
-    place = {'ViewShowStrMainFreq': (360, 17, 480, 78), 'ViewShowImageBand': (246, 8, 108, 34), 'ViewShowImageSt': (246, 70, 50, 34)}
+    place = {'ViewShowStrMainFreq': (FREQ_RIGHT-40-480, FREQ_Y-160, 480, 78), 'ViewShowImageBand': (246, 8, 108, 34), 'ViewShowImageSt': (246, 70, 50, 34)}
     for n in kids(w_freq):
+        if n['name'] == 'ViewShowStrMainFreq': struct.pack_into('<I', b, n['off']+0x1c8, 0x26)      # right-aligned: digits keep their cells
         if n['name'] in place: rect(b, n, *place[n['name']])
         elif n['type'] == 'button' and n['name'] == '':
             bid = struct.unpack_from('<I', b, n['off']+0xF8)[0]; rect(b, n, 110 if bid == 0x4008 else 0, 0, 100, 112)                 # tune down | tune up, left of the display
@@ -159,15 +176,23 @@ def build_radio(fn, small0, big0):
 
     sc = hu.Screen(bytes(b))
     set_img(sc, NEWBG, backdrop(), fmt=2)
+    sw, tw = 1148, 9                                                       # scale: ticks span the pointer's travel
+    sc_im = Image.new('RGBA', (sw, 28), (0, 0, 0, 0)); d = ImageDraw.Draw(sc_im)
+    for i in range(0, 206):
+        x = tw/2 + i*(sw-tw)/205; h = 20 if i % 10 == 5 else (12 if i % 5 == 0 else 6)      # long tick on each whole MHz
+        d.line([(x, 27-h), (x, 27)], fill=LIT+(255 if i % 5 == 0 else 130,), width=2 if i % 10 == 5 else 1)
+    set_img(sc, 2, sc_im)
+    nd = Image.new('RGBA', (tw, 40), (0, 0, 0, 0)); d = ImageDraw.Draw(nd)
+    d.rectangle([3, 0, 5, 39], fill=(255, 72, 32, 255)); d.polygon([(0, 0), (8, 0), (4, 7)], fill=(255, 72, 32, 255)); set_img(sc, 3, nd)
     for k in range(6):
-        set_img(sc, PKEY+k,   text_key(139, 84, str(k+1), 34, False), fmt=3)
-        set_img(sc, PKEY+6+k, text_key(139, 84, str(k+1), 34, True), fmt=3)
+        set_img(sc, PKEY+k,   text_key(139, 84, str(k+1), 43, False), fmt=3)
+        set_img(sc, PKEY+6+k, text_key(139, 84, str(k+1), 43, True), fmt=3)
     set_img(sc, 6, chevron_key(100, 112, True));  set_img(sc, 7, chevron_key(100, 112, True, True))
     set_img(sc, 4, chevron_key(100, 112, False)); set_img(sc, 5, chevron_key(100, 112, False, True))
     for i, (label, pressed) in keyimg.items():
-        set_img(sc, i, text_key(210, 112, label, 26, pressed) if label == 'SCAN' else text_key(139, 84, label, 28, pressed))
+        set_img(sc, i, text_key(210, 112, label, 44, pressed) if label == 'SCAN' else text_key(139, 84, label, 36, pressed))
     for k, ch in enumerate('0.987654321'):
-        set_img(sc, big0+k,   lcd7(ch, 24 if ch == '.' else 61, 78))
+        set_img(sc, big0+k,   lcd7(ch, DOT_W if ch == '.' else DIG_W, DIG_H))
         set_img(sc, small0+k, seg_char(ch, 10 if ch == '.' else 24, 32, lit=LIT, ghost=(22, 22, 24)))
     for i, txt in ((10, 'FM-1'), (11, 'FM-2'), (12, 'FM-3'), (13, 'AM-1'), (14, 'AM-2')): set_img(sc, i, lcd14(txt, 24, 34))
     set_img(sc, 8, lcd14('MHZ', 23, 34)); set_img(sc, 9, lcd14('KHZ', 23, 34))

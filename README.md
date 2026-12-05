@@ -47,26 +47,27 @@ python hu_tool.py unpack dump1.bin unpacked
 
 This writes every file of the root file system to `unpacked/rootfs` and every UI image to `unpacked/ui/<Screen>/NNN.png`.
 
-## 3. Change things
+## 3. Build
 
-Edit PNGs in place (same pixel size), or generate a redesign into a separate folder:
+Rebuild the reworked image in one step:
 
 ```
-python redesign_v1.py unpacked build      # recolour accents, redraw digits and keys
-python minimal_radio.py unpacked build    # rearranged radio screen, top bar reduced to a pull-down handle
+python build.py
 ```
+
+This regenerates the `build` folder, which holds only the files that differ from the original, and writes `modified.bin`. It runs three things in order:
+
+- `reskin.py`: every screen gets the new colours, segment digits and keys.
+- `minimal_radio.py`: the rearranged radio screen, with the top bar reduced to a pull-down handle.
+- `hu_tool.py pack`: patches the result into a copy of your dump.
+
+To change the design, edit those scripts and run `build.py` again. You can also edit PNGs in `unpacked/ui` by hand (same pixel size) and pack that folder directly with `python hu_tool.py pack dump1.bin unpacked modified.bin`.
 
 `layout.py <file.data>` prints the element tree of a screen file with positions and sizes. `minimal_radio.py` shows how to move elements, change their images and re-target buttons.
 
-## 4. Repack
+The tool always starts from the original dump and patches in only what changed. With no changes the output is identical to the input.
 
-```
-python hu_tool.py pack dump1.bin build modified.bin
-```
-
-The tool starts from the original dump and patches in only what changed. With no changes the output is identical to the input.
-
-## 5. Try it in the emulator
+## 4. Try it in the emulator
 
 ```
 cd emulator
@@ -79,7 +80,7 @@ Open `http://localhost:8765` in a browser. The screen appears after about 20 sec
 
 The emulator covers the CPU, memory, timer, interrupt controller, serial console, SPI flash, DMA, I2C with a GT911 touch controller, and just enough of the display, G2D and SD blocks for the firmware to carry on. The tuner, Bluetooth, audio, USB, camera input, the unit's microcontroller and the phone links are not emulated.
 
-## 6. Flash
+## 5. Flash
 
 In FEL mode:
 
@@ -95,12 +96,13 @@ To go back, write `dump1.bin` the same way.
 |---|---|
 | `hu_tool.py` | Unpack and repack the flash image, file system and screen images |
 | `layout.py` | Read and edit element positions in `DATAV1.0` screen files |
-| `redesign_v1.py` | First-pass reskin: digits, keys, accent colours |
+| `build.py` | Rebuilds `build/` and `modified.bin` in one step |
+| `reskin.py` | Base reskin for every screen: digits, keys, accent colours |
 | `gp_radio.py` | An earlier rearranged radio layout, kept as an example |
 | `minimal_radio.py` | The current radio screen |
 | `emulator/rvemu.c` | The emulator |
 | `emulator/prep.py` | Extracts the kernel and board config from a dump for the emulator |
-| `fonts/` | Inter, used for key legends (SIL Open Font License, see `fonts/Inter-LICENSE.txt`) |
+| `fonts/` | Inter, the fallback for key legends (SIL Open Font License, see `fonts/Inter-LICENSE.txt`). For DIN 1451 legends, copy `bahnschrift.ttf` from `C:\\Windows\\Fonts` into this folder; it is a Windows system font and is not included. |
 
 ## Notes on the firmware
 
