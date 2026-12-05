@@ -15,4 +15,7 @@ if os.path.isdir(build): shutil.rmtree(build)
 def run(*a): subprocess.run([sys.executable, '-W', 'ignore', *a], check=True, cwd=HERE)
 run('reskin.py', unpacked, build)            # every screen: colours, digits, keys
 run('minimal_radio.py', unpacked, build)     # radio screen layout, pull-down handle
+logo = next((p for p in (os.path.join(HERE, 'bootlogo.jpg'), os.path.join(HERE, 'bootlogo.png')) if os.path.exists(p)), None)
+if logo: run('bootlogo.py', 'prepare', logo, unpacked, build)      # optional: your own boot picture (not part of the repository)
 run('hu_tool.py', 'pack', dump, build, out)
+if logo: run('bootlogo.py', 'patch', out, build)

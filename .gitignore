@@ -27,3 +27,7 @@ emulator/README.txt
 fonts/bahnschrift.ttf
 
 preview/
+
+# Your own boot picture (may be a trademarked logo): kept local
+bootlogo.jpg
+bootlogo.png
