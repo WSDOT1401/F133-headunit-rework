@@ -439,21 +439,87 @@ def build_language():
             if len(r) > 3 and r[0] == '{' and r[1] not in keep: r[2:-1] = [plain_text(x) for x in r[2:-1]]
         open(q, 'wb').write('\r\n'.join('\t'.join(r) for r in rows).encode('utf-16'))
 
+def build_setup_back():
+    """Settings: a Back key at the top of the left-hand menu (returns to whatever was on before - radio or Bluetooth).
+       The menu has no spare button, so the first group heading is turned into one: a copy of the pull-down's Back button record."""
+    global SCR; SCR = 'SetupMenu'; fn = 'SetupMenu.data'
+    b = bytearray(open(f'{SRC}/rootfs/apps/Data/{fn}', 'rb').read()); nodes = layout.parse(b); win = nodes[0]
+    sb = open(f'{SRC}/rootfs/apps/Data/SystemBar.data', 'rb').read()
+    src = [x for x in layout.parse(sb) if x['type'] == 'button' and struct.unpack_from('<I', sb, x['off']+0xF8)[0] == 0x48][0]
+    head = [x for x in nodes if x['type'] == 'string' and x['depth'] == 1][0]; assert src['size'] <= head['size']
+    b[head['off']:head['off']+src['size']] = sb[src['off']:src['off']+src['size']]
+    cnt = struct.unpack_from('<I', b, win['off']+0xF4)[0]
+    for k in range(cnt):
+        if struct.unpack_from('<I', b, win['off']+0x1d4+k*8+4)[0] == head['off']: struct.pack_into('<I', b, win['off']+0x1d4+k*8, 1)       # child type: string -> button
+    W, H = 330, 48; N = len(hu.Screen(bytes(b)).images)
+    struct.pack_into('<4i', b, head['off']+0xD4, 10, 6, W, H); struct.pack_into('<4i', b, head['off']+0xE4, N, N+1, -1, -1); struct.pack_into('<I', b, head['off']+0xF8, 0x48)
+    sc = hu.Screen(bytes(b)); m = sys_symbol(3, 26)
+    set_img(sc, N, icon_key(W, H, m), fmt=3); set_img(sc, N+1, icon_key(W, H, m, True), fmt=3)
+    open(f'{OUT}/rootfs/apps/Data/{fn}', 'wb').write(sc.build())
+
 def build_notch():
     global SCR; SCR = 'SystemBar'
     b = bytearray(open(f'{SRC}/rootfs/apps/Data/SystemBar.data', 'rb').read()); nodes = layout.parse(b)
     for n in nodes:
         if n['type'] == 'window' and n['name'] == 'ViewShowWndSystemBar': rect(b, n, 0, 0, 130, 22)
         elif n['parent'] == 'ViewShowWndSystemBar': rect(b, n, n['rect'][0], 300, n['rect'][2], n['rect'][3])
+    # pull-down: its own look - a dark display (amber on black) across the top, the volume slider under it, one row of large keys below
+    GX, GY, GW, GH = 40, 38, 1200, 120; ink_c = LIT[0] | LIT[1] << 8 | LIT[2] << 16; keys = {}
+    PK_X0, PK_W, PK_H, PK_Y = 213, 137, 190, 250; PK_PITCH = (1240-PK_X0-PK_W)/6      # the column under the pull handle stays free of keys: a drag that ends on a key confuses the next touch
+    def ink(n, x, y, w, align):
+        rect(b, n, x, y, w, FONT_H); struct.pack_into('<4I', b, n['off']+0x1b0, ink_c, ink_c, ink_c, ink_c); struct.pack_into('<I', b, n['off']+0x1c8, align); struct.pack_into('<I', b, n['off']+0x1ac, 0)
+    order = {0x11: (0, 1, 52), 0x48: (1, 3, 46), 0x14: (2, 22, 62), 0x43: (3, 24, 60), 0x16: (4, 26, 62), 'mute': (5, 17, 64), 0x58: (6, 20, 62)}      # -> (position, symbol, height)
+    for n in nodes:
+        if n['parent'] != 'ViewShowWndSystemBarPullDown': continue
+        c = struct.unpack_from('<I', b, n['off']+0xF8)[0] if n['type'] == 'button' else None; im4 = struct.unpack_from('<4i', b, n['off']+0xE4)
+        if n['type'] == 'button':
+            t, co = struct.unpack_from('<II', b, n['off']+0x108)
+            if n['off'] < co < n['off']+n['size'] and t == 0: struct.pack_into('<4i', b, co+0x19c, 0, 900, 1, 1)       # caption under the symbol: not shown
+        big_mute = n['type'] == 'button' and n['name'] == 'ViewShowButtonMute' and n['size'] > 300
+        if (n['type'] == 'button' and n['name'] == '' and c in order) or big_mute:
+            k, sym, h = order['mute' if big_mute else c]; rect(b, n, round(PK_X0+k*PK_PITCH), PK_Y, PK_W, PK_H)
+            keys[im4[0]] = (sym, h, False); keys[im4[1]] = (sym, h, True)
+            if big_mute: keys[im4[2]] = (19, h, 'selected')
+            if c == 0x11: struct.pack_into('<I', b, n['off']+0xF8, 0x12)                                              # Home is the radio now
+        elif n['name'] == 'ViewShowStrTimeStatic': ink(n, GX+28, GY+16, 150, 0x24)
+        elif n['name'] == 'ViewShowStrAmPm':       ink(n, GX+184, GY+16, 90, 0x24)
+        elif n['name'] == 'ViewShowStrYMD':        ink(n, GX+GW-28-300, GY+16, 300, 0x26)
+        elif n['name'] == 'ViewShowStrTitle':      ink(n, GX+28, GY+70, 480, 0x24)
+        elif n['name'] == 'ViewShowStrVolume':     ink(n, GX+GW-28-120, GY+70, 120, 0x26)
+        elif n['type'] == 'slider':                rect(b, n, 66, 181, 1148, 40)
+        elif n['name'] == 'ViewShowImageBtConnect2': rect(b, n, 84, PK_Y+84, 13, 23)
+        elif n['name'] == 'ViewShowImageUsbInstert': rect(b, n, 114, PK_Y+86, 12, 20)
+        elif n['name'] == 'ViewShowImageSdInstert':  rect(b, n, 142, PK_Y+86, 16, 20)
+        elif n['type'] != 'window': rect(b, n, n['rect'][0], 900, n['rect'][2], n['rect'][3])
+    pd = [n for n in nodes if n['name'] == 'ViewShowWndSystemBarPullDown'][0]; PD_BG = struct.unpack_from('<i', b, pd['off']+0xE4)[0]
+    sl = [n for n in nodes if n['type'] == 'slider' and n['parent'] == 'ViewShowWndSystemBarPullDown'][0]; sl_img = struct.unpack_from('<3i', b, sl['off']+0xE4)
     sc = hu.Screen(bytes(b)); S = 4; t = Image.new('RGBA', (1280*S, 44*S), (0, 0, 0, 0)); d = ImageDraw.Draw(t)
     d.rounded_rectangle([36*S, 8*S, 96*S, 12*S], 2*S, fill=(74, 74, 78, 255))
     set_img(sc, 0, t.resize((1280, 44), Image.LANCZOS))
+    for i, (sym, h, st) in keys.items(): set_img(sc, i, icon_key(PK_W, PK_H, sys_symbol(sym, h), st), fmt=3)
+    S = 2; bg = Image.new('RGB', (1280*S, 480*S), BLACK); d = ImageDraw.Draw(bg)
+    d.rounded_rectangle([(GX-3)*S, (GY-3)*S, (GX+GW+3)*S, (GY+GH+3)*S], 9*S, fill=(3, 3, 3))
+    d.rounded_rectangle([GX*S, GY*S, (GX+GW)*S, (GY+GH)*S], 6*S, fill=(16, 11, 5), outline=(70, 46, 14), width=S)          # dark glass, faint amber rim
+    d.line([((GX+20)*S, (GY+60)*S), ((GX+GW-20)*S, (GY+60)*S)], fill=(44, 30, 10), width=S)
+    d.rounded_rectangle([56*S, 178*S, 1224*S, 224*S], 4*S, fill=(5, 5, 6), outline=(34, 34, 37), width=S)                  # volume slot
+    d.rounded_rectangle([40*S, PK_Y*S, 200*S, (PK_Y+PK_H)*S], 5*S, fill=(10, 10, 11), outline=(46, 46, 49), width=S)          # status plate (Bluetooth / USB / SD indicators)
+    set_img(sc, PD_BG, bg.resize((1280, 480), Image.LANCZOS), fmt=2)
+    sw, tw = 1148, 9
+    def scale(col):                                                          # volume scale: 40 steps
+        im = Image.new('RGBA', (sw, 40), (0, 0, 0, 0)); dd = ImageDraw.Draw(im)
+        for i in range(0, 41):
+            x = tw/2 + i*(sw-tw)/40; h = 20 if i % 10 == 0 else (12 if i % 5 == 0 else 7)
+            dd.line([(x, 36-h), (x, 36)], fill=col+(255,), width=2)
+        return im
+    nd = Image.new('RGBA', (tw, 40), (0, 0, 0, 0)); dd = ImageDraw.Draw(nd); dd.rectangle([3, 0, 5, 39], fill=(255, 72, 32, 255)); dd.polygon([(0, 0), (8, 0), (4, 7)], fill=(255, 72, 32, 255))
+    set_img(sc, sl_img[0], scale((92, 62, 20)), fmt=3); set_img(sc, sl_img[1], scale(LIT), fmt=3); set_img(sc, sl_img[2], nd, fmt=3)
     open(f'{OUT}/rootfs/apps/Data/SystemBar.data', 'wb').write(sc.build())
 
 build_radio('RadioRds.data', 50, 61)
 build_btmusic()
 build_font()
 build_language()
+build_setup_back()
 build_notch()
 v = bytearray(open(f'{SRC}/rootfs/apps/Data/VolumeBar.data', 'rb').read())
 w = [n for n in layout.parse(v) if n['type'] == 'window'][0]; rect(v, w, 295, 372, 690, 69)      # volume pop-up: under the display
