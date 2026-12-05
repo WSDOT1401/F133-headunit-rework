@@ -2,9 +2,9 @@
 
 Rework of the user interface of Allwinner F133-based head units: tools to dump, unpack, emulate and reskin the Melis RTOS firmware.
 
-![The reworked radio screen running in the emulator](docs/radio-screen.png)
+![The reworked radio screen running in the emulator](docs/radio-screen2.png)
 
-This project reworks the user interface of low-cost car head units built on the Allwinner F133 (D1s) chip running Melis RTOS. It started as an effort to make one such unit fit a classic car's interior, and grew into a small toolkit:
+A rework of the user interface of a head unit built on the Allwinner F133 (D1s) chip running Melis RTOS. It started as an effort to make one such unit fit a classic car's interior, and grew into a small toolkit:
 
 - **Dump** the 16 MB SPI flash over USB in FEL mode, with no programmer needed.
 - **Unpack and repack** the MINFS file system and the `DATAV1.0` screen files as ordinary PNGs. An unmodified round trip is byte-identical.
