@@ -192,6 +192,7 @@ n = 0
 for f in sorted(glob.glob(f'{SRC}/ui/*/*.png')):
     scr = os.path.basename(os.path.dirname(f)); i = int(os.path.basename(f)[:3])
     if (scr, i) in done: continue
+    if scr == 'SetupRadioArea' and i >= 3: continue            # region flags: pictures, not accents - keep their own colours
     im = Image.open(f).convert('RGBA')
     if im.width*im.height > 400000: continue                   # full-screen backgrounds stay as they are
     if amberise(im): save(scr, i, im); n += 1
